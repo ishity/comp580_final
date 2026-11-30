@@ -75,12 +75,25 @@ VARIANTS = {
 # every variant, goes to that provider with fallbacks off. Current pin per model; see PIN_RULE.
 PIN: dict[str, str] = {}
 BACKUP: dict[str, str] = {}
-PIN_RULE = """A request that fails before any output with HTTP 404/408/429/500/502/503/504 (after the
-backend's own retries) marks its run infrastructure-affected. Such a run is kept in the logs; if it
-is not valid, its cell is queued once more at the end. When a model's runs have been
-infrastructure-affected without a break for 60 minutes, that model's pin switches to its backup
-provider for both variants for the rest of the matrix, and the switch is logged in <tag>.pins.jsonl."""
-INFRA_CODES = {404, 408, 429, 500, 502, 503, 504}
+PIN_RULE = """Infrastructure failure (rule of 2026-11-29, set before the main experiment started): an
+attempt (inner or outer agent run) that ends because a model request failed on the provider side,
+whatever the model wrote, makes its run an infrastructure failure. Provider side means, after the
+backend's own retries: HTTP 404/408/409/429 or any 5xx, an upstream rate limit or "Provider returned
+error", "No endpoints found", or a connection/timeout/stream error without a status. Not provider
+side: 400/401/403/413/422 (the request itself; e.g. the context-length rejection). The same for both
+variants. Such a run stays in the logs with infra_affected true and counted_in_results false; it is
+left out of success and token totals, and its cell is queued again at the end. A cell that is an
+infrastructure failure 3 times in a row is not tried again; the skip is logged in <tag>.pins.jsonl
+and the cell is reported as skipped. When a model's runs have been infrastructure failures without a
+break for 60 minutes, its pin switches to its backup provider for both variants for the rest of the
+matrix (logged in <tag>.pins.jsonl); a model with no backup stops the matrix instead, to be reported
+and resumed with --resume."""
+INFRA_CODES = {404, 408, 409, 429} | set(range(500, 600))
+NOT_INFRA_CODES = {400, 401, 403, 413, 422}
+INFRA_MARKERS = ("rate-limited", "rate limit", "Provider returned error", "No endpoints found", "upstream",
+                 "APIConnectionError", "APITimeoutError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError",
+                 "InternalServerError", "ServiceUnavailable", "overloaded")
+MAX_INFRA_PER_CELL = 3
 OUTAGE_SECONDS = 3600
 
 # ----------------------------------------------------------------------------------------------
@@ -472,19 +485,31 @@ def attempt_record(run: dict[str, Any], attempt: dict[str, Any], instance: dict[
     }
 
 
-def infra_errors(calls: list[dict[str, Any]]) -> list[str]:
-    """The errors of requests that failed before any output with a provider/infrastructure status."""
+def _codes(text: str) -> set[int]:
     import re
 
-    out = []
-    for c in calls:
-        if not c.get("error"):
-            continue
-        codes = {int(m) for m in re.findall(r"Error code: (\d{3})", c["error"])}
-        codes |= {int(m) for e in c.get("http_errors", []) for m in re.findall(r"Error code: (\d{3})", e["error"])}
-        if codes & INFRA_CODES or "No endpoints found" in c["error"]:
-            out.append(c["error"][:300])
-    return out
+    return {int(m) for m in re.findall(r"Error code: (\d{3})", text or "")}
+
+
+def is_infra_text(text: str | None) -> bool:
+    """Whether a failed request's error is on the provider side (PIN_RULE)."""
+    if not text:
+        return False
+    codes = _codes(text)
+    if codes & NOT_INFRA_CODES and not codes & INFRA_CODES:
+        return False
+    return bool(codes & INFRA_CODES) or any(marker in text for marker in INFRA_MARKERS)
+
+
+def call_infra(call: dict[str, Any]) -> bool:
+    """A request that failed for good (raised after the backend's retries, or came back carrying an
+    upstream error) on the provider side. Such a failure ends the agent run it belongs to."""
+    return is_infra_text(call.get("error")) or is_infra_text(call.get("response_error"))
+
+
+def infra_errors(calls: list[dict[str, Any]]) -> list[str]:
+    """The errors of the run's requests that failed for good on the provider side."""
+    return [(c.get("error") or c.get("response_error"))[:300] for c in calls if call_infra(c)]
 
 
 def run_record(run: dict[str, Any], instance: dict[str, Any], attempts: list[dict[str, Any]]) -> dict[str, Any]:
@@ -545,6 +570,13 @@ def run_record(run: dict[str, Any], instance: dict[str, Any], attempts: list[dic
         "providers_pinned": sorted({c["provider_pinned"] for c in calls if c.get("provider_pinned")}),
         "infra_errors": infra_errors(calls),
         "infra_affected": bool(infra_errors(calls)),
+        # Left out of success and token totals when it is an infrastructure failure (PIN_RULE).
+        "counted_in_results": not infra_errors(calls),
+        # For the per-request infrastructure failure rate: model requests, HTTP attempts (with the
+        # backend's retries), and those that failed on the provider side.
+        "requests_failed_infra": sum(1 for c in calls if call_infra(c)),
+        "http_attempts": len(calls) + sum(len(c.get("http_errors", [])) for c in calls),
+        "http_attempts_failed_infra": sum(1 for c in calls for e in c.get("http_errors", []) if is_infra_text(e["error"])),
         "requeued_from": run.get("requeued_from"),
         "harness_diff_sha256": run.get("harness_diff_sha256"),
         "recoveries": sum(a.get("recoveries", 0) for a in attempts),
@@ -781,7 +813,7 @@ async def main_async(args: argparse.Namespace) -> None:
         # Each (instance, model, trial) runs once per variant, back to back in a random order, so
         # the variants alternate in time and meet the same API conditions.
         cells: list[tuple[Any, ...]] = []
-        requeued: set[tuple[str, str, int, str]] = set()
+        infra_count: dict[tuple[str, str, int, str], int] = {}  # cell -> its infrastructure failures so far
         for inst, model, trial in pairs:
             order = list(args.variants)
             rng.shuffle(order)
@@ -793,20 +825,24 @@ async def main_async(args: argparse.Namespace) -> None:
             # is queued again at the end, as PIN_RULE says.
             done_path = out / f"{args.tag}.runs.jsonl"
             done = [json.loads(line) for line in open(done_path)] if done_path.exists() else []
-            finished = {(r["instance"], r["model"], r["trial"], r["harness_variant"]) for r in done}
-            requeued_ids = {r["requeued_from"] for r in done if r.get("requeued_from")}
             by_key = {(i["id"], m, t, v): i for i, m, t, v, _ in cells}
-            cells = [c for c in cells if (c[0]["id"], c[1], c[2], c[3]) not in finished]
+            last_run: dict[tuple, str] = {}
+            completed: set[tuple] = set()
             for r in done:
                 key = (r["instance"], r["model"], r["trial"], r["harness_variant"])
-                if r.get("requeued_from"):
-                    requeued.add(key)
-            for r in done:
-                key = (r["instance"], r["model"], r["trial"], r["harness_variant"])
-                if r.get("infra_affected") and not r["valid"] and not r.get("requeued_from") \
-                        and r["run_id"] not in requeued_ids and key in by_key:
-                    requeued.add(key)
-                    cells.append((by_key[key], r["model"], r["trial"], r["harness_variant"], r["run_id"]))
+                last_run[key] = r["run_id"]
+                if r.get("infra_affected"):
+                    infra_count[key] = infra_count.get(key, 0) + 1
+                else:
+                    completed.add(key)
+            # Done: a counted run, or MAX_INFRA_PER_CELL infrastructure failures (skipped).
+            finished = completed | {k for k, n in infra_count.items() if n >= MAX_INFRA_PER_CELL}
+            started = set(last_run)
+            cells = [c for c in cells if (c[0]["id"], c[1], c[2], c[3]) not in started]
+            # Cells whose runs so far were all infrastructure failures go again, at the end.
+            for key in last_run:
+                if key not in finished and key in by_key:
+                    cells.append((by_key[key], key[1], key[2], key[3], last_run[key]))
             print(f"resume: {len(done)} runs already in {done_path.name}; {len(cells)} to go", flush=True)
             if PIN and (out / f"{args.tag}.pins.jsonl").exists():
                 for line in open(out / f"{args.tag}.pins.jsonl"):
@@ -877,7 +913,8 @@ async def main_async(args: argparse.Namespace) -> None:
             for a in attempts:
                 append(out / f"{args.tag}.attempts.jsonl", a)
             for call in RUN["calls"]:
-                append(out / f"{args.tag}.calls.jsonl", {"tag": args.tag, "model_run": model, **call})
+                append(out / f"{args.tag}.calls.jsonl", {"tag": args.tag, "model_run": model, "harness_variant": variant,
+                                                         "infra_failed": call_infra(call), **call})
             for agent in RUN["outer_agents"]:
                 append(events_path, {"type": "recorder.outer_agent", **agent})
             for a in RUN["attempts"]:
@@ -890,24 +927,35 @@ async def main_async(args: argparse.Namespace) -> None:
                 f"{' INFRA' if record['infra_affected'] else ''}",
                 flush=True,
             )
-            # PIN_RULE: re-run an infrastructure-affected failure once, at the end; switch to the
-            # backup provider after an hour of nothing but infrastructure-affected runs.
+            # PIN_RULE: an infrastructure failure is not counted and its cell goes again at the end,
+            # up to MAX_INFRA_PER_CELL times; after an hour of nothing but infrastructure failures the
+            # model switches to its backup provider, or the matrix stops if it has none.
             cell_key = (inst["id"], model, trial, variant)
+            RUN = None
             if record["infra_affected"]:
-                infra_since.setdefault(model, time.monotonic())
-                if not record["valid"] and cell_key not in requeued:
-                    requeued.add(cell_key)
+                infra_count[cell_key] = infra_count.get(cell_key, 0) + 1
+                if infra_count[cell_key] < MAX_INFRA_PER_CELL:
                     cells.append((inst, model, trial, variant, run_id))
-                if (PIN.get(model) and BACKUP.get(model) and PIN[model] != BACKUP[model]
-                        and time.monotonic() - infra_since[model] >= OUTAGE_SECONDS):
-                    append(out / f"{args.tag}.pins.jsonl", {"utc": _now(), "event": "switch", "model": model,
-                                                            "from": PIN[model], "to": BACKUP[model], "after_run": run_id})
-                    print(f"PIN SWITCH {model}: {PIN[model]} -> {BACKUP[model]}", flush=True)
-                    PIN[model] = BACKUP[model]
-                    infra_since.pop(model)
+                else:
+                    append(out / f"{args.tag}.pins.jsonl", {"utc": _now(), "event": "cell_skipped", "cell": list(cell_key),
+                                                            "infra_failures": infra_count[cell_key], "last_run": run_id})
+                    print(f"CELL SKIPPED after {MAX_INFRA_PER_CELL} infrastructure failures: {cell_key}", flush=True)
+                infra_since.setdefault(model, time.monotonic())
+                if PIN.get(model) and time.monotonic() - infra_since[model] >= OUTAGE_SECONDS:
+                    if BACKUP.get(model) and PIN[model] != BACKUP[model]:
+                        append(out / f"{args.tag}.pins.jsonl", {"utc": _now(), "event": "switch", "model": model,
+                                                                "from": PIN[model], "to": BACKUP[model], "after_run": run_id})
+                        print(f"PIN SWITCH {model}: {PIN[model]} -> {BACKUP[model]}", flush=True)
+                        PIN[model] = BACKUP[model]
+                        infra_since.pop(model)
+                    else:
+                        append(out / f"{args.tag}.pins.jsonl", {"utc": _now(), "event": "stop", "model": model,
+                                                                "provider": PIN[model], "after_run": run_id})
+                        print(f"STOPPING: {model} on {PIN[model]} has failed on the provider side for an hour and has no backup; "
+                              f"resume with --resume after deciding", flush=True)
+                        break
             else:
                 infra_since.pop(model, None)
-            RUN = None
     finally:
         for client in clients.values():
             await client.aclose()

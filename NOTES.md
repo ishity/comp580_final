@@ -172,3 +172,28 @@ Checked offline (scripts/smoke_runner_offline.py, fake client, no API): started 
 - The key in ~/.config/openrouter.env is the course's shared key, so its balance difference is not our cost. Cost is recorded and reported as the sum of OpenRouter's charge for each request: `usage.cost` of the reply (streamed: the final usage chunk), read by the recorder because the harness's usage normalisation drops it; if a reply has none, GET /api/v1/generation?id=<gen id> `total_cost` after the run (metadata only, no model call). Per call: `cost_openrouter`, `cost_source` (response | generation), `cost_details`, `is_byok`. Per run: `cost_usd` (the sum), `cost_missing_requests`, `cost_failed_requests` (requests that raised; counted, cost taken as 0). `cost_usd_catalog` (harness estimate from list prices) kept only for comparison.
 - Task 0 runs recorded only the catalog estimate; their real per-request cost can be backfilled from the generation ids in task0.calls.jsonl if needed for the report.
 - The $50.09 balance seen before is the shared key's, not a budget of ours.
+
+## 2026-11-29: first main start stopped (Baidu 429), DeepSeek moved to Cohere, infrastructure-failure rule tightened
+
+What happened (logs/aborted/2026-11-29_main_baidu-429/, with README):
+- The main experiment started at 20:27 with DeepSeek pinned to Baidu and gpt-oss to Crusoe (harness 8b4d0bb3, repo 61ea791). After 12 runs it was stopped by hand. All 6 DeepSeek runs failed on HTTP 429 "deepseek/deepseek-v4-flash-0731 is temporarily rate-limited upstream" (provider_error_code rpm_rate_limit_exceeded, limit_source upstream_provider_shared_pool): OpenRouter's own shared Baidu quota, not our request rate. 7 of 10 DeepSeek requests failed after the backend's retries (a few seconds). gpt-oss on Crusoe ran normally (6 runs, 3 valid). Cost $0.017 (sum of usage.cost).
+- Why stopped rather than following the rule as it was: every DeepSeek cell would have failed within seconds and been queued again for up to an hour before the switch to the backup; and 429s inside a run fall more often on cap_aware, which sends more requests, which would bias the comparison against it. The near-total refusal was not the outage the rule was written for, so the decision went to the user.
+- User decision: DeepSeek pinned to Cohere from the start, all 440 runs again; gpt-oss stays on Crusoe (backup Parasail). The 12 runs were moved to logs/aborted/. DeepSeek has no backup now: if Cohere fails for an hour, the matrix stops and is reported.
+
+Cohere check before the start (user: 2-3 runs; `--only` matches by prefix, so it was 4 runs): yi10_2/acl-small-k10 and acl-small-k100-empty, baseline and cap_aware, `--allow-dirty`, out logs/probe/cohere-check/. 54 requests, all served by Cohere, 0 HTTP errors, 0 failed, cost recorded for all ($0.020 total), cached share 63%.
+
+Infrastructure-failure rule, tightened by the user on 2026-11-29 BEFORE the main experiment's restart, i.e. not chosen after seeing any main-experiment result (the 12 aborted runs gave no harness comparison: DeepSeek all failed on 429, gpt-oss 6 runs). Text in run_matrix.py PIN_RULE:
+- An attempt (inner or outer agent run) that ends because a model request failed on the provider side, whatever the model wrote, makes the run an infrastructure failure, also in the middle of a run and also if the run later passed. Provider side, after the backend's own retries: HTTP 404/408/409/429 or any 5xx, an upstream rate limit / "Provider returned error", "No endpoints found", connection/timeout/stream errors without a status. Not provider side: 400/401/403/413/422 (the request itself, e.g. the context-length rejection).
+- Same for both variants. Such runs stay in the logs (`infra_affected` true, `counted_in_results` false), are left out of success and token totals, and their cell runs again at the end.
+- A cell that is an infrastructure failure 3 times in a row is not tried again; the skip is logged (`cell_skipped` in <tag>.pins.jsonl) and reported.
+- Report: infrastructure failures by model and variant, and per request (cap_aware sends more): per run `requests_failed_infra`, `http_attempts`, `http_attempts_failed_infra`; per call `infra_failed`.
+- Checked offline (scripts/smoke_runner_offline.py --infra none|first|midrun|always): a first-request 503, a mid-run upstream 429 (run had done work), and a cell failing every time (3 tries, then skipped) all behave as above; --resume keeps skipped cells skipped and re-runs an infrastructure failure that was not re-run yet.
+
+Start command (after the user commits these changes):
+
+    tmux new-session -d -s main 'harness/nanoagent/.venv/bin/python scripts/run_matrix.py \
+      --models deepseek/deepseek-v4-flash-0731 openai/gpt-oss-120b --variants baseline cap_aware \
+      --trials 5 --tag main \
+      --pin deepseek/deepseek-v4-flash-0731=Cohere openai/gpt-oss-120b=Crusoe \
+      --backup openai/gpt-oss-120b=Parasail \
+      2>&1 | tee -a logs/raw/main.console.log'

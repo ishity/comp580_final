@@ -99,8 +99,10 @@ def main() -> None:
     parser.add_argument("--out", default=None)
     parser.add_argument("--variants", nargs="+", default=["baseline", "cap_aware"])
     parser.add_argument("--resume", action="store_true", help="pass --resume to run_matrix (re-run into the same --out)")
-    parser.add_argument("--infra", action="store_true",
-                        help="fail gpt-oss's first request and its retries with HTTP 503, to check PIN_RULE's re-queue")
+    parser.add_argument("--infra", choices=["none", "first", "midrun", "always"], default="none",
+                        help="provider failures to inject for gpt-oss (PIN_RULE): first = its first request and retries "
+                             "fail with HTTP 503; midrun = its 3rd task-agent request and retries fail with an upstream "
+                             "429; always = every gpt-oss request fails (each cell is skipped after 3 tries)")
     args = parser.parse_args()
     out = Path(args.out or tempfile.mkdtemp(prefix="smoke-runner-"))
 
@@ -112,16 +114,25 @@ def main() -> None:
 
     from openai.resources.chat.completions import AsyncCompletions
 
-    failures = {"left": 3 if args.infra else 0}
+    state = {"left": 3 if args.infra == "first" else 0, "inner": 0}
 
     async def create(self, **kwargs):
-        if kwargs["model"].startswith("openai") and failures["left"] > 0:
-            import httpx
-            import openai
+        import httpx
+        import openai
 
-            failures["left"] -= 1
-            raise openai.InternalServerError("Error code: 503 - {'error': {'message': 'provider unavailable'}}",
-                                             response=httpx.Response(503, request=httpx.Request("POST", "http://fake")), body=None)
+        if kwargs["model"].startswith("openai"):
+            inner = "submit" in [t["function"]["name"] for t in kwargs.get("tools") or []]
+            if inner and args.infra == "midrun":
+                state["inner"] += 1
+                if state["inner"] in (3, 4, 5):  # the 3rd request and the backend's 2 retries
+                    raise openai.RateLimitError(
+                        "Error code: 429 - {'error': {'message': 'Provider returned error', 'metadata': {'raw': "
+                        "'openai/gpt-oss-120b is temporarily rate-limited upstream.'}}}",
+                        response=httpx.Response(429, request=httpx.Request("POST", "http://fake")), body=None)
+            if state["left"] > 0 or args.infra == "always":
+                state["left"] -= 1
+                raise openai.InternalServerError("Error code: 503 - {'error': {'message': 'provider unavailable'}}",
+                                                 response=httpx.Response(503, request=httpx.Request("POST", "http://fake")), body=None)
         SEEN.append({"model": kwargs["model"], "provider": (kwargs.get("extra_body") or {}).get("provider"),
                      "tools": [t["function"]["name"] for t in kwargs.get("tools") or []]})
         return build(kwargs, scripted(kwargs, instance["expected_input"], instance["task"]))
@@ -139,14 +150,29 @@ def main() -> None:
     runs = [json.loads(line) for line in open(out / "smoke.runs.jsonl")]
     attempts = [json.loads(line) for line in open(out / "smoke.attempts.jsonl")]
     calls = [json.loads(line) for line in open(out / "smoke.calls.jsonl")]
-    if args.infra:  # the failed run itself has no attempts to check; judge the others
-        failed = {r["run_id"] for r in runs if r["infra_affected"]}
-        attempts = [a for a in attempts if a["run_id"] not in failed]
+    pins = [json.loads(line) for line in open(out / "smoke.pins.jsonl")]
+    infra_runs = [r for r in runs if r["infra_affected"]]
+    # Infrastructure failures are not counted; the behaviour checks judge the counted runs only.
+    failed = {r["run_id"] for r in infra_runs}
+    attempts = [a for a in attempts if a["run_id"] not in failed]
+    expected_infra = {"none": 0, "first": 1, "midrun": 1, "always": 3 * len(args.variants)}[args.infra]
+    expected_counted = sorted((m, v) for m in MODELS for v in args.variants
+                              if not (args.infra == "always" and m.startswith("openai")))
     checks = {
-        "every model x variant ran once (+1 re-queued run with --infra)": sorted(
-            (r["model"], r["harness_variant"]) for r in runs if not r["requeued_from"])
-        == sorted((m, v) for m in MODELS for v in args.variants)
-        and sum(1 for r in runs if r["requeued_from"]) == int(args.infra),
+        "each model x variant counted once (none for a skipped cell)":
+            sorted((r["model"], r["harness_variant"]) for r in runs if r["counted_in_results"]) == expected_counted,
+        f"infrastructure failures as injected ({args.infra}: {expected_infra})": len(infra_runs) == expected_infra
+            and all(not r["counted_in_results"] and r["requests_failed_infra"] >= 1 for r in infra_runs)
+            and all(r["model"].startswith("openai") for r in infra_runs),
+        "each infrastructure failure re-run from the end, up to 3 per cell": all(
+            any(x["requeued_from"] == r["run_id"] for x in runs) for r in infra_runs
+            if sum(1 for y in infra_runs if (y["instance"], y["model"], y["harness_variant"]) == (r["instance"], r["model"], r["harness_variant"])) < 3),
+        "skipped cells logged after 3 failures": sum(1 for e in pins if e["event"] == "cell_skipped")
+            == (len(args.variants) if args.infra == "always" else 0),
+        "mid-run failure: the run had done work before it": args.infra != "midrun"
+            or all(r["total_tokens"] > 0 and r["attempts"] >= 1 for r in infra_runs),
+        "per-request infra counts": all(r["http_attempts_failed_infra"] == 3 * r["requests_failed_infra"] for r in infra_runs)
+            and all(c["infra_failed"] == bool(c.get("error")) for c in calls),
         "every request carried its model's pin, fallbacks off": all(
             s["provider"] == {"order": [PINS[s["model"]]], "allow_fallbacks": False} for s in SEEN),
         "recorded pins": all(r["providers_pinned"] == [PINS[r["model"]]] for r in runs),
@@ -171,8 +197,8 @@ def main() -> None:
                 c["cost_openrouter"] for c in calls if c["run_id"] == r["run_id"])) < 1e-12
             and r["cost_usd"] == sum(1e-6 * (c["usage"]["completion_tokens"]) for c in calls if c["run_id"] == r["run_id"])
             for r in runs if not r["infra_affected"]),
-        "infra-affected runs as injected": sum(r["infra_affected"] for r in runs) == int(args.infra)
-        and all(any(x["run_id"] == r["requeued_from"] and x["infra_affected"] for x in runs) for r in runs if r["requeued_from"]),
+        "every re-run points at an infrastructure failure": all(
+            any(x["run_id"] == r["requeued_from"] and x["infra_affected"] for x in runs) for r in runs if r["requeued_from"]),
     }
     for name, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'}  {name}")

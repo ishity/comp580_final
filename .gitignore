@@ -10,3 +10,6 @@ harness/
 plugins/
 *.pdf
 logs/smoke/
+logs/probe/cohere-check/**
+!logs/probe/cohere-check/**/
+!logs/probe/cohere-check/**/*.jsonl
