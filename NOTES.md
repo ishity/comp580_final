@@ -197,3 +197,32 @@ Start command (after the user commits these changes):
       --pin deepseek/deepseek-v4-flash-0731=Cohere openai/gpt-oss-120b=Crusoe \
       --backup openai/gpt-oss-120b=Parasail \
       2>&1 | tee -a logs/raw/main.console.log'
+
+## 2026-11-30: main experiment finished (440 runs) -> Checkpoint C
+
+- 440/440 runs, all on harness 8b4d0bb3 + repo 1c4c803, clean trees. DeepSeek all on Cohere, gpt-oss all on Crusoe. 0 infrastructure failures (1 failed HTTP attempt out of 4,384, recovered by the backend's retry), 0 skipped cells, no provider switch. Cost $1.14 (sum of usage.cost, none missing).
+- 3 runs ended on the app's 180 s run timeout (DeepSeek baseline 1, DeepSeek cap_aware 1, gpt-oss baseline 1); not provider errors, counted as failures (class c). Task 0 had none.
+- Tables: analysis/tables/main.results.md (analysis/derive.py --tag main, then analysis/make_plots.py --tag main). Figure not made yet: matplotlib is not installed (ask the user before installing).
+- Headline: DeepSeek success 80/110 -> 87/110 (paired 7 vs 14, exact McNemar p 0.19), tokens/success -3%, cost/success equal, latency/success -16%. gpt-oss success 65/110 -> 63/110 (paired 16 vs 14, p 0.86), tokens/success -40%, cost/success -43%, latency/success -44%. Failure (a) 27 -> 0 and 21 -> 0, but most turn into (c) wrong submissions and (d); gpt-oss canonicalize-concepts 11/30 -> 7/30.
+
+## Regenerating tables and figures (analysis venv)
+
+matplotlib is in a separate project-local venv, `.venv-analysis/` (git-ignored). Its exact packages are
+pinned in `requirements-analysis.txt` (committed). It is created from the harness venv's Python (3.12.15):
+
+    UV_NO_CONFIG=1 uv venv .venv-analysis --python "$(readlink -f harness/nanoagent/.venv/bin/python)"
+    UV_NO_CONFIG=1 uv pip install --python .venv-analysis/bin/python -r requirements-analysis.txt
+
+(`UV_NO_CONFIG=1` because the server's global uv config breaks installs; `python3 -m venv
+.venv-analysis && .venv-analysis/bin/pip install -r requirements-analysis.txt` also works.)
+
+Run:
+
+    UV_NO_CONFIG=1 harness/nanoagent/.venv/bin/python analysis/derive.py --tag main   # only step that reads logs/raw/
+    .venv-analysis/bin/python analysis/make_plots.py --tag main                       # reads logs/jsonl/ only
+
+`derive.py` runs in the harness venv because `counterfactual_submit.py` imports the plugins' verifiers.
+`make_plots.py` writes `analysis/tables/<tag>.results.md` and `analysis/figs/<tag>_success_tokens.png`.
+Without matplotlib it writes only the tables. The bootstrap intervals (section 8) use a fixed seed (580), so
+reruns give identical numbers. The draft conclusion is `analysis/tables/main.conclusion_draft.md`, written
+by hand from results.md. It is awaiting the user's review before it becomes the basis of the report.
