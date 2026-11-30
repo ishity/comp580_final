@@ -1,0 +1,12 @@
+# installs, uv cache and scratch workspaces of scripts/run_matrix.py
+.state/
+# Raw logs (events, per-attempt workspace snapshots, full ledgers) stay out of git: they are kept
+# as logs/raw*.tar.gz. Every table and figure is made from logs/jsonl/ (analysis/derive.py).
+logs/raw/
+logs/aborted/
+logs/*.tar.gz
+__pycache__/
+harness/
+plugins/
+*.pdf
+logs/smoke/

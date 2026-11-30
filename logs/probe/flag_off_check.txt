@@ -1,0 +1,20 @@
+DIFFERENT (control, flags ON)  agent-cut-in-call/control-on       vs base agent-cut-in-call/default    requests= 5 sha256=f8f7585fd866 differs in ['messages', 'requests', 'steps', 'tool_calls']
+IDENTICAL  agent-cut-in-call/default          vs base agent-cut-in-call/default    requests= 5 sha256=d444c7883d44 
+IDENTICAL  agent-cut-in-call/explicit-false   vs base agent-cut-in-call/default    requests= 5 sha256=d444c7883d44 
+DIFFERENT (control, flags ON)  agent-cut-no-call/control-on       vs base agent-cut-no-call/default    requests= 3 sha256=7b943594f19c differs in ['answer', 'messages', 'requests', 'steps']
+IDENTICAL  agent-cut-no-call/default          vs base agent-cut-no-call/default    requests= 2 sha256=e98d4b960cad 
+IDENTICAL  agent-cut-no-call/explicit-false   vs base agent-cut-no-call/default    requests= 2 sha256=e98d4b960cad 
+DIFFERENT (control, flags ON)  agent-last-step-cut/control-on     vs base agent-last-step-cut/default  requests= 8 sha256=713c6fdc2525 differs in ['messages', 'requests']
+IDENTICAL  agent-last-step-cut/default        vs base agent-last-step-cut/default  requests= 8 sha256=ecd844dab841 
+IDENTICAL  agent-last-step-cut/explicit-false vs base agent-last-step-cut/default  requests= 8 sha256=ecd844dab841 
+DIFFERENT (control, flags ON)  agent-last-step/control-on         vs base agent-last-step/default      requests= 6 sha256=46b23c31abac differs in ['messages', 'requests']
+IDENTICAL  agent-last-step/default            vs base agent-last-step/default      requests= 6 sha256=aa404af23e67 
+IDENTICAL  agent-last-step/explicit-false     vs base agent-last-step/default      requests= 6 sha256=aa404af23e67 
+IDENTICAL (control, flags ON)  agent-normal/control-on            vs base agent-normal/default         requests= 3 sha256=61fa20e972a5 
+IDENTICAL  agent-normal/default               vs base agent-normal/default         requests= 3 sha256=61fa20e972a5 
+IDENTICAL  agent-normal/explicit-false        vs base agent-normal/default         requests= 3 sha256=61fa20e972a5 
+DIFFERENT (control, flags ON)  web-agent-task/control-on          vs base web-agent-task/default       requests= 8 sha256=53f3813982c5 differs in ['requests']
+IDENTICAL  web-agent-task/default             vs base web-agent-task/default       requests= 3 sha256=a9c0ea9f532e 
+IDENTICAL  web-agent-task/explicit-false      vs base web-agent-task/default       requests= 3 sha256=a9c0ea9f532e 
+87 requests compared; 0 flag-off scenario(s) differ from the base
+flags-on controls identical to the base (expected only where no reply is cut off and no last step is reached): agent-normal/control-on

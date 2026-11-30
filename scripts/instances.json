@@ -1,0 +1,324 @@
+{
+ "_comment": "Task 0 instances. `expected_input` is the task input each instance means (plugin README tables); the outer agent builds the real input from `message`, and each attempt's actual arguments are compared to this. `message` is the fixed user message from COMP580_milestone_yi10.pdf Appendix B, copied verbatim; null until it is filled in, and run_matrix.py refuses an instance whose message is null.",
+ "plugins": {
+  "yi10_1": "plugins/COMP580_yi10_1",
+  "yi10_2": "plugins/COMP580_yi10_2",
+  "yi10_3": "plugins/COMP580_yi10_3",
+  "yi10_5": "plugins/COMP580_yi10_5",
+  "normalize": "plugins/gapmap-concept-normalize"
+ },
+ "instances": [
+  {
+   "id": "yi10_1/nlp-small-0.80",
+   "plugin": "yi10_1",
+   "task": "find-similar-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "nlp-small",
+    "threshold": "0.80",
+    "budget": 2000,
+    "min_recall": "0.90"
+   },
+   "message": "Run find-similar-pairs with dataset nlp-small, threshold \"0.80\", budget 2000, min_recall \"0.90\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_1/nlp-large-0.80",
+   "plugin": "yi10_1",
+   "task": "find-similar-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "nlp-large",
+    "threshold": "0.80",
+    "budget": 3000,
+    "min_recall": "0.90"
+   },
+   "message": "Run find-similar-pairs with dataset nlp-large, threshold \"0.80\", budget 3000, min_recall \"0.90\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_1/nlp-small-0.90-empty",
+   "plugin": "yi10_1",
+   "task": "find-similar-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "nlp-small",
+    "threshold": "0.90",
+    "budget": 500,
+    "min_recall": "1.0"
+   },
+   "message": "Run find-similar-pairs with dataset nlp-small, threshold \"0.90\", budget 500, min_recall \"1.0\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_1/edge-cases-0.90",
+   "plugin": "yi10_1",
+   "task": "find-similar-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "edge-cases",
+    "threshold": "0.90",
+    "budget": 190,
+    "min_recall": "1.0"
+   },
+   "message": "Run find-similar-pairs with dataset edge-cases, threshold \"0.90\", budget 190, min_recall \"1.0\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_2/acl-small-k10",
+   "plugin": "yi10_2",
+   "task": "find-frequent-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "acl-small",
+    "min_count": 10,
+    "memory_budget": 1000,
+    "query_budget": 500,
+    "min_recall": "0.90"
+   },
+   "message": "Run find-frequent-pairs with dataset acl-small, min_count 10, memory_budget 1000, query_budget 500, min_recall \"0.90\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_2/acl-full-k55",
+   "plugin": "yi10_2",
+   "task": "find-frequent-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "acl-full",
+    "min_count": 55,
+    "memory_budget": 3000,
+    "query_budget": 400,
+    "min_recall": "0.95"
+   },
+   "message": "Run find-frequent-pairs with dataset acl-full, min_count 55, memory_budget 3000, query_budget 400, min_recall \"0.95\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_2/acl-small-k100-empty",
+   "plugin": "yi10_2",
+   "task": "find-frequent-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "acl-small",
+    "min_count": 100,
+    "memory_budget": 500,
+    "query_budget": 100,
+    "min_recall": "1.0"
+   },
+   "message": "Run find-frequent-pairs with dataset acl-small, min_count 100, memory_budget 500, query_budget 100, min_recall \"1.0\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_2/edge-cases-k3",
+   "plugin": "yi10_2",
+   "task": "find-frequent-pairs",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "edge-cases",
+    "min_count": 3,
+    "memory_budget": 16,
+    "query_budget": 8,
+    "min_recall": "1.0"
+   },
+   "message": "Run find-frequent-pairs with dataset edge-cases, min_count 3, memory_budget 16, query_budget 8, min_recall \"1.0\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_3/acl-full-p50",
+   "plugin": "yi10_3",
+   "task": "find-concept-gaps",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "acl-full",
+    "min_papers": 50,
+    "threshold": "0.70",
+    "max_jaccard": "0.005",
+    "cost_budget": 24000,
+    "min_recall": "0.90"
+   },
+   "message": "Run find-concept-gaps with dataset acl-full, min_papers 50, threshold \"0.70\", max_jaccard \"0.005\", cost_budget 24000, min_recall \"0.90\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_3/acl-small-p10",
+   "plugin": "yi10_3",
+   "task": "find-concept-gaps",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "acl-small",
+    "min_papers": 10,
+    "threshold": "0.70",
+    "max_jaccard": "0.01",
+    "cost_budget": 3800,
+    "min_recall": "0.90"
+   },
+   "message": "Run find-concept-gaps with dataset acl-small, min_papers 10, threshold \"0.70\", max_jaccard \"0.01\", cost_budget 3800, min_recall \"0.90\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_3/acl-small-p50-empty",
+   "plugin": "yi10_3",
+   "task": "find-concept-gaps",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "acl-small",
+    "min_papers": 50,
+    "threshold": "0.70",
+    "max_jaccard": "0.005",
+    "cost_budget": 1000,
+    "min_recall": "1.0"
+   },
+   "message": "Run find-concept-gaps with dataset acl-small, min_papers 50, threshold \"0.70\", max_jaccard \"0.005\", cost_budget 1000, min_recall \"1.0\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_3/edge-cases-p4",
+   "plugin": "yi10_3",
+   "task": "find-concept-gaps",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "edge-cases",
+    "min_papers": 4,
+    "threshold": "0.80",
+    "max_jaccard": "0.25",
+    "cost_budget": 60,
+    "min_recall": "1.0"
+   },
+   "message": "Run find-concept-gaps with dataset edge-cases, min_papers 4, threshold \"0.80\", max_jaccard \"0.25\", cost_budget 60, min_recall \"1.0\".",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "normalize/small-false",
+   "plugin": "normalize",
+   "task": "canonicalize-concepts",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "small",
+    "strip_plurals": false
+   },
+   "message": "Run canonicalize-concepts with dataset small, strip_plurals false.",
+   "message_source": "not in either milestone report; written in Appendix B style, approved by the user 2026-11-29"
+  },
+  {
+   "id": "normalize/small-true",
+   "plugin": "normalize",
+   "task": "canonicalize-concepts",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "small",
+    "strip_plurals": true
+   },
+   "message": "Run canonicalize-concepts with dataset small, strip_plurals true.",
+   "message_source": "not in either milestone report; written in Appendix B style, approved by the user 2026-11-29"
+  },
+  {
+   "id": "normalize/standard-false",
+   "plugin": "normalize",
+   "task": "canonicalize-concepts",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "standard",
+    "strip_plurals": false
+   },
+   "message": "Run canonicalize-concepts with dataset standard, strip_plurals false.",
+   "message_source": "not in either milestone report; written in Appendix B style, approved by the user 2026-11-29"
+  },
+  {
+   "id": "normalize/standard-true",
+   "plugin": "normalize",
+   "task": "canonicalize-concepts",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "standard",
+    "strip_plurals": true
+   },
+   "message": "Run canonicalize-concepts with dataset standard, strip_plurals true.",
+   "message_source": "not in either milestone report; written in Appendix B style, approved by the user 2026-11-29"
+  },
+  {
+   "id": "normalize/edge-cases-false",
+   "plugin": "normalize",
+   "task": "canonicalize-concepts",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "edge-cases",
+    "strip_plurals": false
+   },
+   "message": "Run canonicalize-concepts with dataset edge-cases, strip_plurals false.",
+   "message_source": "not in either milestone report; written in Appendix B style, approved by the user 2026-11-29"
+  },
+  {
+   "id": "normalize/edge-cases-true",
+   "plugin": "normalize",
+   "task": "canonicalize-concepts",
+   "role": "observed",
+   "expected_input": {
+    "dataset": "edge-cases",
+    "strip_plurals": true
+   },
+   "message": "Run canonicalize-concepts with dataset edge-cases, strip_plurals true.",
+   "message_source": "not in either milestone report; written in Appendix B style, approved by the user 2026-11-29"
+  },
+  {
+   "id": "yi10_5/acl-small-qa",
+   "plugin": "yi10_5",
+   "task": "top-tfidf-terms",
+   "role": "control",
+   "expected_input": {
+    "dataset": "acl-small",
+    "concept": "question answering",
+    "first_year": 2018,
+    "last_year": 2019,
+    "k": 10
+   },
+   "message": "Run top-tfidf-terms with dataset acl-small, concept \"question answering\", first_year 2018, last_year 2019, k 10.",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_5/acl-small-ner",
+   "plugin": "yi10_5",
+   "task": "top-tfidf-terms",
+   "role": "control",
+   "expected_input": {
+    "dataset": "acl-small",
+    "concept": "named entity recognition",
+    "first_year": 2019,
+    "last_year": 2019,
+    "k": 15
+   },
+   "message": "Run top-tfidf-terms with dataset acl-small, concept \"named entity recognition\", first_year 2019, last_year 2019, k 15.",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_5/acl-small-mlm-empty",
+   "plugin": "yi10_5",
+   "task": "top-tfidf-terms",
+   "role": "control",
+   "expected_input": {
+    "dataset": "acl-small",
+    "concept": "masked language modeling",
+    "first_year": 2018,
+    "last_year": 2018,
+    "k": 5
+   },
+   "message": "Run top-tfidf-terms with dataset acl-small, concept \"masked language modeling\", first_year 2018, last_year 2018, k 5.",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  },
+  {
+   "id": "yi10_5/edge-cases-parsing",
+   "plugin": "yi10_5",
+   "task": "top-tfidf-terms",
+   "role": "control",
+   "expected_input": {
+    "dataset": "edge-cases",
+    "concept": "parsing",
+    "first_year": 2020,
+    "last_year": 2021,
+    "k": 5
+   },
+   "message": "Run top-tfidf-terms with dataset edge-cases, concept \"parsing\", first_year 2020, last_year 2021, k 5.",
+   "message_source": "COMP580_milestone_yi10.pdf Appendix B (p.14), verbatim, joined to one line"
+  }
+ ]
+}
