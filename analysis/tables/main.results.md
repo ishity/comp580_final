@@ -157,3 +157,12 @@ Decomposition of the change in mean tokens per run: (sum over successful runs + 
 |---|---|---|---|---|---|---|
 | DeepSeek V4 Flash | 110 | +1,741 [-1,475, +5,062] | +2,274 [-1,877, +6,529] | -533 [-5,144, +4,281] | +11,151 [-1,262, +24,195] | -0.35 [-0.48, -0.23] |
 | gpt-oss-120b | 110 | -14,764 [-19,849, -9,838] | -2,532 [-6,133, +1,084] | -12,232 [-18,201, -6,525] | -30,959 [-41,030, -21,006] | -1.20 [-1.44, -0.97] |
+
+## 12. Pairs that changed outcome, by cause
+
+Lost: the baseline run of an (instance, trial) passed and the variant's run failed, split by why the variant's run failed (invalid forced submit: ended on an invalid submission at the submit-only last step with no later attempt; recovered, then invalid: class (c) with at least one truncation recovery; the classes as in section 5). Won: the reverse, split by the baseline run's failure class.
+
+| model | harness | lost | invalid forced submit | recovered, then invalid | invalid or other | timeout | class (a) | class (b) | class (d) | won | won: baseline failure class |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| DeepSeek V4 Flash | cap_aware | 7 | 5 | 1 | 1 | 0 | 0 | 0 | 0 | 14 | class (a) 12, class (c) 2 |
+| gpt-oss-120b | cap_aware | 16 | 2 | 8 | 5 | 0 | 0 | 1 | 0 | 14 | class (a) 6, class (b) 6, class (c) 2 |

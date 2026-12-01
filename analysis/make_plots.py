@@ -1,7 +1,7 @@
 """Every table and figure of the main experiment and the ablation, from logs/jsonl/ only (see analysis/derive.py).
 
     harness/nanoagent/.venv/bin/python analysis/derive.py --tag main --skip-counterfactual
-    python3 analysis/make_plots.py --tag main                     # tables only, any Python 3
+    harness/nanoagent/.venv/bin/python analysis/make_plots.py --tag main  # tables only (Python 3.8+, no matplotlib)
     .venv-analysis/bin/python analysis/make_plots.py --tag main  # tables and the figure (NOTES.md)
     .venv-analysis/bin/python analysis/make_plots.py --tag ablation
 
@@ -514,6 +514,33 @@ def main() -> None:
                 "with 95% intervals from a bootstrap that resamples each instance's runs within each experiment. Fisher: two-sided exact test on pass/fail counts.", "",
                 table(["model", "harness", "main success", "main, same trial numbers", f"{args.tag} success", "success difference (pp)",
                        "Fisher p", "tokens / run difference", "latency / run difference (s)"], rows), ""]
+
+    # 12. Pairs that changed outcome, by the cause of the variant's failure
+    def loss_cause(r: dict) -> str:
+        att = by_run[r["run_id"]]
+        if ended_by_forced_submit(att):
+            return "invalid forced submit"
+        if r["_timeout"]:
+            return "timeout"
+        c = run_class(att)
+        if c == "c":
+            return "recovered, then invalid" if any(a.get("recoveries") for a in att) else "invalid or other"
+        return f"class ({c})"
+
+    causes = ["invalid forced submit", "recovered, then invalid", "invalid or other", "timeout", "class (a)", "class (b)", "class (d)"]
+    rows = []
+    for v in others:
+        for m, name in MODELS.items():
+            pairs = paired_units(runs, m, "baseline", v)
+            lost = Counter(loss_cause(u[1]) for u in pairs if u[0]["_ok"] and not u[1]["_ok"])
+            won = Counter(f"class ({run_class(by_run[u[0]['run_id']])})" for u in pairs if u[1]["_ok"] and not u[0]["_ok"])
+            rows.append([name, v, sum(lost.values())] + [lost.get(c, 0) for c in causes] +
+                        [sum(won.values()), ", ".join(f"{k} {n}" for k, n in sorted(won.items())) or "-"])
+    out += ["## 12. Pairs that changed outcome, by cause", "",
+            "Lost: the baseline run of an (instance, trial) passed and the variant's run failed, split by why the variant's run failed "
+            "(invalid forced submit: ended on an invalid submission at the submit-only last step with no later attempt; recovered, then invalid: "
+            "class (c) with at least one truncation recovery; the classes as in section 5). Won: the reverse, split by the baseline run's failure class.", "",
+            table(["model", "harness", "lost"] + causes + ["won", "won: baseline failure class"], rows), ""]
 
     path = ROOT / "analysis" / "tables" / f"{args.tag}.results.md"
     path.parent.mkdir(parents=True, exist_ok=True)

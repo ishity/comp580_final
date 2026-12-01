@@ -261,3 +261,27 @@ by hand from results.md. It is awaiting the user's review before it becomes the 
   - section 10: the 2x2 with the interaction (ablation only);
   - section 11: consistency with the main experiment (ablation only).
   Sections 1-8 of main.results.md are unchanged, and section 9 is added there.
+
+## 2026-11-30: ablation re-run, analysis, revised draft conclusion
+
+- Re-run: with --resume on repo 2c45e4e (scripts/ differs from 0406936 only by the marker and the resume
+  reclassification) and harness 8b4d0bb3. Exactly 1 cell was re-queued: run 4fde0e69, requeued_from 6704045d. It failed
+  on its own (180 s timeout, no provider error) and counts. derive.py marks 6704045d as infra_reclassified. Result:
+  528 counted runs, 1 infrastructure failure. That re-run is the only ablation run with a different repo commit.
+- Tables: analysis/tables/ablation.results.md, with the 2x2 and interaction in section 10 and the consistency with
+  main in section 11. Figure: analysis/figs/ablation_success_tokens.png. Section 12 (pairs that changed outcome, by
+  cause) was added for both tags; sections 1-11 of main.results.md are unchanged.
+- The baselines are consistent: main vs ablation success +1.5 pp [-7.3, +10.3] for DeepSeek and -6.1 pp [-14.2, +1.8]
+  for gpt-oss (Fisher p 0.86 and 0.44). DeepSeek runs were about 6 s faster during the ablation window for both
+  baseline and cap-aware.
+- The draft conclusion (analysis/tables/main.conclusion_draft.md) was revised as the user asked:
+  - The main claim stays baseline vs both flags, and the ablation is added as an analysis of which flag did what.
+  - The gpt-oss efficiency gain is split between failed and successful runs.
+  - The causes are attributed with the ablation.
+  - Per-task results are marked as reference only.
+  - Borderline intervals are hedged.
+  - The wording is now "partly supported", with one sentence each on what was and was not supported.
+  - (d) is stated as a structural limit.
+  - Open point 1 is marked resolved.
+- System python3 on this server is 3.6.8 and cannot run make_plots.py (it needs Python 3.8+). The tables-only command
+  uses the harness venv's Python.
