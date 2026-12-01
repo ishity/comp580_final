@@ -92,7 +92,11 @@ INFRA_CODES = {404, 408, 409, 429} | set(range(500, 600))
 NOT_INFRA_CODES = {400, 401, 403, 413, 422}
 INFRA_MARKERS = ("rate-limited", "rate limit", "Provider returned error", "No endpoints found", "upstream",
                  "APIConnectionError", "APITimeoutError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError",
-                 "InternalServerError", "ServiceUnavailable", "overloaded")
+                 "InternalServerError", "ServiceUnavailable", "overloaded",
+                 # Added after the ablation (2026-11-30): the stream from the provider dropped mid-reply
+                 # ("APIError: Network connection lost."). Unrelated to the model's output, so covered
+                 # by the rule as written; the marker list had missed it (NOTES.md).
+                 "Network connection lost")
 MAX_INFRA_PER_CELL = 3
 OUTAGE_SECONDS = 3600
 
@@ -512,6 +516,13 @@ def infra_errors(calls: list[dict[str, Any]]) -> list[str]:
     return [(c.get("error") or c.get("response_error"))[:300] for c in calls if call_infra(c)]
 
 
+def infra_runs_from_calls(calls_path: Path) -> set[str]:
+    """Run ids with at least one recorded call that failed on the provider side (call_infra)."""
+    if not calls_path.exists():
+        return set()
+    return {c["run_id"] for c in map(json.loads, open(calls_path)) if call_infra(c)}
+
+
 def run_record(run: dict[str, Any], instance: dict[str, Any], attempts: list[dict[str, Any]]) -> dict[str, Any]:
     calls = run["calls"]
     outer_calls = [c for c in calls if c["scope"] == "outer"]
@@ -828,10 +839,14 @@ async def main_async(args: argparse.Namespace) -> None:
             by_key = {(i["id"], m, t, v): i for i, m, t, v, _ in cells}
             last_run: dict[tuple, str] = {}
             completed: set[tuple] = set()
+            # A run's infrastructure status is re-derived from its recorded calls under the current
+            # INFRA_MARKERS, so a provider-side error the markers missed at run time is re-run too
+            # (analysis/derive.py applies the same rule to logs/jsonl).
+            reclassified = infra_runs_from_calls(out / f"{args.tag}.calls.jsonl")
             for r in done:
                 key = (r["instance"], r["model"], r["trial"], r["harness_variant"])
                 last_run[key] = r["run_id"]
-                if r.get("infra_affected"):
+                if r.get("infra_affected") or r["run_id"] in reclassified:
                     infra_count[key] = infra_count.get(key, 0) + 1
                 else:
                     completed.add(key)

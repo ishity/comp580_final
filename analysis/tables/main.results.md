@@ -139,3 +139,21 @@ Paired units: (instance, trial) with both a counted baseline and a counted cap-a
 | gpt-oss-120b | find-frequent-pairs | 20 | +5.0 [-20.0, +30.0] | -11,381 [-22,864, -1,495] | -19,715 [-52,158, +4,363] | -41% [-67%, +15%] | -15.9 [-32.7, -0.8] | -27.5 [-74.9, +8.7] |
 | gpt-oss-120b | find-similar-pairs | 20 | +5.0 [-15.0, +25.0] | -16,175 [-35,119, -116] | -25,597 [-78,687, +4,502] | -42% [-72%, +13%] | -20.7 [-40.1, -3.0] | -33.0 [-95.9, +2.7] |
 | gpt-oss-120b | top-tfidf-terms | 20 | +0.0 [+0.0, +0.0] | -359 [-1,800, +783] | -359 [-1,800, +783] | -4% [-19%, +11%] | -0.1 [-4.1, +3.5] | -0.1 [-4.1, +3.5] |
+
+## 9. Successful and failed runs separately
+
+Mean tokens and latency of successful runs and of failed runs, and attempts per run, per model and harness. 'Ended by forced submit': failed runs whose last attempt submitted invalidly at the submit-only last step and that the outer agent did not call again. Their paired baseline runs (same instance and trial) are described in the last two columns: how many failed too, and their mean attempts.
+
+| model | harness | runs ok / failed | tokens / successful run | tokens / failed run | latency / successful run (s) | latency / failed run (s) | attempts / successful run | attempts / failed run | tokens in failed runs (sum) | ended by forced submit (mean tokens) | ... paired baseline failed too | ... paired baseline attempts / run |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| DeepSeek V4 Flash | baseline | 80 / 30 | 23,724 | 45,014 | 39 | 98 | 1.27 | 2.53 | 1,350,418 | - | - | - |
+| DeepSeek V4 Flash | cap_aware | 87 / 23 | 24,691 | 56,165 | 40 | 91 | 1.13 | 1.78 | 1,291,799 | 14 (59,818) | 9/14 | 2.36 |
+| gpt-oss-120b | baseline | 65 / 45 | 21,978 | 54,762 | 34 | 93 | 1.45 | 3.71 | 2,464,293 | - | - | - |
+| gpt-oss-120b | cap_aware | 63 / 47 | 18,254 | 23,804 | 28 | 35 | 1.16 | 1.19 | 1,118,765 | 10 (29,153) | 8/10 | 2.30 |
+
+Decomposition of the change in mean tokens per run: (sum over successful runs + sum over failed runs) / runs, split into the part from successful runs and the part from failed runs (they add up to the difference in tokens / run). Failed-run mean difference: mean tokens of failed runs, variant minus baseline, with a 95% interval from the same stratified bootstrap (resampling paired trials within instances).
+
+| model | pairs | tokens / run | ... from successful runs | ... from failed runs | tokens / failed run | attempts / run |
+|---|---|---|---|---|---|---|
+| DeepSeek V4 Flash | 110 | +1,741 [-1,475, +5,062] | +2,274 [-1,877, +6,529] | -533 [-5,144, +4,281] | +11,151 [-1,262, +24,195] | -0.35 [-0.48, -0.23] |
+| gpt-oss-120b | 110 | -14,764 [-19,849, -9,838] | -2,532 [-6,133, +1,084] | -12,232 [-18,201, -6,525] | -30,959 [-41,030, -21,006] | -1.20 [-1.44, -0.97] |

@@ -8,7 +8,11 @@ committed.
     harness/nanoagent/.venv/bin/python analysis/derive.py --tag task0
 
 writes, under logs/jsonl/:
-  <tag>.runs.jsonl, <tag>.attempts.jsonl, <tag>.calls.jsonl   copied unchanged from logs/raw/
+  <tag>.runs.jsonl                                            copied from logs/raw/; a run whose recorded
+                           calls include a provider-side failure under the current INFRA_MARKERS
+                           (scripts/run_matrix.py) that the markers missed at run time is marked an
+                           infrastructure failure here (infra_reclassified), as --resume treats it
+  <tag>.attempts.jsonl, <tag>.calls.jsonl                     copied unchanged from logs/raw/
   <tag>.pins.jsonl                                            copied, when the run pinned providers
   <tag>.ledgers.jsonl      one line per run: the run-end ledger of the instance's own arguments
                            (which file, whether one matched) and how much of each budget it spent
@@ -80,10 +84,26 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     runs = [json.loads(line) for line in open(RAW / f"{args.tag}.runs.jsonl")]
     ids = {r["run_id"] for r in runs}
-    for kind in ("runs", "pins"):
-        source = RAW / f"{args.tag}.{kind}.jsonl"
-        if source.exists():
-            shutil.copyfile(source, OUT / source.name)
+    pins = RAW / f"{args.tag}.pins.jsonl"
+    if pins.exists():
+        shutil.copyfile(pins, OUT / pins.name)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from run_matrix import call_infra  # the runner's own PIN_RULE classifier
+
+    failed_infra: dict[str, int] = {}
+    for line in open(RAW / f"{args.tag}.calls.jsonl"):
+        call = json.loads(line)
+        if call.get("run_id") in ids and call_infra(call):
+            failed_infra[call["run_id"]] = failed_infra.get(call["run_id"], 0) + 1
+    with open(OUT / f"{args.tag}.runs.jsonl", "w") as dst:
+        for line in open(RAW / f"{args.tag}.runs.jsonl"):
+            run = json.loads(line)
+            if run["run_id"] in failed_infra and not run.get("infra_affected"):
+                run.update(infra_affected=True, counted_in_results=False, requests_failed_infra=failed_infra[run["run_id"]],
+                           infra_reclassified="a call failed on the provider side under INFRA_MARKERS added after the run")
+                print(f"reclassified as infrastructure failure: {run['run_id']} {run['instance']} {run['model']} t{run['trial']} {run['harness_variant']}")
+                line = json.dumps(run) + "\n"
+            dst.write(line)
     # A run killed midway (before its run line, which is written last) may have left attempt and
     # call lines; it is run again on --resume, so those orphan lines are left out here.
     dropped = {}

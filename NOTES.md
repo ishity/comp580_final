@@ -226,3 +226,38 @@ Run:
 Without matplotlib it writes only the tables. The bootstrap intervals (section 8) use a fixed seed (580), so
 reruns give identical numbers. The draft conclusion is `analysis/tables/main.conclusion_draft.md`, written
 by hand from results.md. It is awaiting the user's review before it becomes the basis of the report.
+
+## 2026-11-30: ablation (4 variants together, 528 runs)
+
+- Before the start: repo at 0406936 (the user's commit of the main results) and harness at 8b4d0bb3, both trees clean.
+  `git diff 1c4c803 HEAD -- scripts/` was empty (0 bytes), so the runner was identical to the main experiment's. The
+  offline smoke test with all 4 variants passed 16/16. Balance $48.91 (shared course key). Estimate about $1.37.
+- The user asked to run all 4 variants (baseline, recover_only, submit_only, cap_aware) together, interleaved in the same
+  time window, so the 2x2 comparison uses only these runs. It is not pooled with the main 440. The main and ablation
+  baselines are compared only as a consistency check.
+- Command (tmux session "ablation"): run_matrix.py --models deepseek/deepseek-v4-flash-0731 openai/gpt-oss-120b --variants
+  baseline recover_only submit_only cap_aware --trials 3 --tag ablation, with the same pins and backup as main.
+- Ran 2026-11-30 15:23 to 22:21 UTC. 528/528 runs. DeepSeek all on Cohere, gpt-oss all on Crusoe. The runner flagged
+  0 infrastructure failures. Cost $1.359, none missing. 5 runs hit the 180 s app timeout.
+- Incident: in one run (6704045dc9774df59d9115bda8326bb5; DeepSeek, cap_aware, yi10_2/acl-small-k10, trial 3), attempt 1
+  ended when the provider's stream dropped mid-reply ("APIError: Network connection lost."). Attempt 2 was then cut by the
+  180 s run limit. That error text matched none of INFRA_MARKERS, so the runner counted the run as an ordinary failure.
+  The rule set before the main experiment covers failures unrelated to the model's output, so by the rule as written this
+  is an infrastructure failure: the marker list had missed it. Across all requests of task0, main and ablation it is the
+  only call-level error other than the CancelledErrors that come from the 180 s timeout.
+  - User decision: treat it as an infrastructure failure and re-run that run.
+  - Changes:
+    - scripts/run_matrix.py: added the marker "Network connection lost". On --resume, a finished run is now also treated
+      as an infrastructure failure when one of its recorded calls fails under the current markers (infra_runs_from_calls),
+      so that run is queued again.
+    - analysis/derive.py: applies the same rule when it writes logs/jsonl/<tag>.runs.jsonl, setting infra_affected,
+      counted_in_results=false and infra_reclassified. logs/raw/ is not edited.
+  - Checks: the new rule selects exactly that one run in ablation, and none in main or task0. logs/jsonl/main.runs.jsonl
+    is byte-identical after re-deriving. The offline smoke test passed 16/16 in all four --infra modes.
+  - The re-run is made with --resume after the user commits these changes, so it records the new repo commit. The harness
+    stays at 8b4d0bb3.
+- analysis/make_plots.py is generalized to any set of variants and now has these sections:
+  - section 9: successful and failed runs separately, with the token decomposition (for the conclusion);
+  - section 10: the 2x2 with the interaction (ablation only);
+  - section 11: consistency with the main experiment (ablation only).
+  Sections 1-8 of main.results.md are unchanged, and section 9 is added there.
