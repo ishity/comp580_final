@@ -15,3 +15,9 @@ logs/probe/cohere-check/**
 !logs/probe/cohere-check/**/*.jsonl
 # analysis venv with matplotlib (requirements-analysis.txt; NOTES.md)
 .venv-analysis/
+CLAUDE.md
+NOTES.md
+COMP580_milestone_yi10.pdf
+Midterm Milestone.pdf
+report/*
+analysis/*
